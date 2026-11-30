@@ -1,0 +1,22 @@
+App(
+    appid="countdown_srv",
+    name="Countdown Service",
+    apptype=FlipperAppType.SERVICE,
+    entry_point="countdown_srv",
+    cdefines=["SRV_COUNTDOWN"],
+    requires=["gui", "notification"],
+    sources=["countdown_service.c"],
+    stack_size=2 * 1024,
+    order=1000,
+)
+
+App(
+    appid="countdown_settings",
+    name="Countdown Timer",
+    apptype=FlipperAppType.SETTINGS,
+    entry_point="countdown_settings_app",
+    requires=["countdown_srv", "gui"],
+    sources=["countdown_settings.c"],
+    stack_size=2 * 1024,
+    order=__ORDER__,
+)
