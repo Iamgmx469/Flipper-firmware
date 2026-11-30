@@ -95,7 +95,7 @@ def register(label, predicate, appid_to_add, prefer_appids=()):
 
 register(
     "services",
-    lambda i: "notification" in i and "gui" in i,
+    lambda i: "loader" in i and "desktop" in i,
     "countdown_srv",
     prefer_appids=("basic_services",),
 )
