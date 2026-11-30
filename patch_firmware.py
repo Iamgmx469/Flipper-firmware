@@ -55,30 +55,49 @@ tpl = (src / "countdown.fam.in").read_text().replace("__ORDER__", str(order))
 
 
 # 3) register the two apps in the firmware's metapackage lists
-def register(label, predicate, appid):
-    hits = []
+def all_provides():
+    """Every provides=[...] list in the tree: (fam path, appid of its App block, items, match)."""
+    out = []
     for fam in fams:
         text = fam.read_text()
         for m in re.finditer(r"provides\s*=\s*\[(.*?)\]", text, re.S):
             items = re.findall(r'["\']([^"\']+)["\']', m.group(1))
-            if predicate(items):
-                hits.append((fam, m))
+            start = text.rfind("App(", 0, m.start())
+            am = re.search(r'appid\s*=\s*["\']([^"\']+)["\']', text[start : m.start()])
+            out.append((fam, am.group(1) if am else "?", items, m))
+    return out
+
+
+def dump_diagnostics():
+    print("\n--- provides-lists that mention services or settings (for debugging) ---")
+    for fam, appid, items, _ in all_provides():
+        if {"gui", "notification", "loader", "clock_settings", "storage"} & set(items):
+            print(f"{fam.relative_to(fw)}  appid={appid}")
+            print("    " + ", ".join(items))
+    print("--- end ---\n")
+
+
+def register(label, predicate, appid_to_add, prefer_appids=()):
+    hits = [(fam, aid, m) for fam, aid, items, m in all_provides() if predicate(items)]
+    if len(hits) > 1:
+        preferred = [h for h in hits if h[1] in prefer_appids]
+        if len(preferred) == 1:
+            hits = preferred
     if len(hits) != 1:
-        print(f"\ncandidates for {label}:")
-        for fam, m in hits:
-            print("  ", fam.relative_to(fw))
+        dump_diagnostics()
         fail(f"expected exactly one provides-list for {label}, found {len(hits)}")
-    fam, m = hits[0]
+    fam, aid, m = hits[0]
     text = fam.read_text()
-    new = text[: m.start(1)] + f'\n        "{appid}",' + text[m.start(1) :]
+    new = text[: m.start(1)] + f'\n        "{appid_to_add}",' + text[m.start(1) :]
     fam.write_text(new)
-    print(f'registered "{appid}" in {fam.relative_to(fw)} ({label})')
+    print(f'registered "{appid_to_add}" in {fam.relative_to(fw)} (list of "{aid}", {label})')
 
 
 register(
     "services",
-    lambda i: "notification" in i and "gui" in i and "loader" in i,
+    lambda i: "notification" in i and "gui" in i,
     "countdown_srv",
+    prefer_appids=("basic_services",),
 )
 register("settings menu", lambda i: "clock_settings" in i, "countdown_settings")
 
