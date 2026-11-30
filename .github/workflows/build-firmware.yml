@@ -1,0 +1,69 @@
+name: Build Unleashed + Countdown Timer
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Unleashed release tag, e.g. unlshd-095 (blank = latest release)"
+        required: false
+        default: ""
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 90
+    steps:
+      - name: Get countdown files
+        uses: actions/checkout@v4
+        with:
+          path: countdown-src
+
+      - name: Pick firmware tag
+        id: tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          TAG="$INPUT_TAG"
+          if [ -z "$TAG" ]; then
+            TAG=$(gh api repos/DarkFlippers/unleashed-firmware/releases/latest --jq .tag_name)
+          fi
+          echo "Using firmware tag: $TAG"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+
+      - name: Clone Unleashed firmware
+        run: |
+          git clone --recursive --depth 1 --shallow-submodules \
+            --branch "${{ steps.tag.outputs.tag }}" \
+            https://github.com/DarkFlippers/unleashed-firmware.git fw
+
+      - name: Add Countdown Timer
+        run: python3 countdown-src/patch_firmware.py fw countdown-src
+
+      - name: Show what changed
+        run: |
+          cd fw
+          git status --short
+          git diff
+
+      - name: Build
+        run: |
+          cd fw
+          ./fbt COMPACT=1 DEBUG=0 updater_package
+
+      - name: Collect output
+        run: |
+          mkdir -p out
+          cd fw/dist
+          find . -maxdepth 2 -name "*.tgz" -exec cp {} ../../out/ \;
+          for d in */f7-update-*; do
+            [ -d "$d" ] && (cd "$(dirname "$d")" && zip -r "../../../out/$(basename "$d").zip" "$(basename "$d")")
+          done
+          ls -lh ../../out
+
+      - name: Upload firmware
+        uses: actions/upload-artifact@v4
+        with:
+          name: unleashed-countdown-${{ steps.tag.outputs.tag }}
+          path: out/*
+          retention-days: 30
