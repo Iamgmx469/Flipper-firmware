@@ -64,46 +64,15 @@ typedef struct {
     uint8_t count;
 } Tone;
 
+/* Fewer tones than the countdown timer on purpose, to keep this service's
+ * contribution to the firmware's flash footprint small. */
 static const Note tone_classic[] = {{1000, 300}, {0, 300}};
 
 static const Note tone_watch[] = {
     {2000, 70}, {0, 70}, {2000, 70}, {0, 70}, {2000, 70}, {0, 70}, {2000, 70}, {0, 600},
 };
 
-static const Note tone_siren[] = {
-    {600, 100},
-    {700, 100},
-    {800, 100},
-    {900, 100},
-    {1000, 100},
-    {1100, 100},
-    {1200, 100},
-    {1100, 100},
-    {1000, 100},
-    {900, 100},
-    {800, 100},
-    {700, 100},
-};
-
-static const Note tone_doorbell[] = {{659, 350}, {523, 500}, {0, 700}};
-
 static const Note tone_chime[] = {{1047, 180}, {1319, 180}, {1568, 180}, {2093, 420}, {0, 600}};
-
-static const Note tone_fanfare[] = {
-    {523, 150}, {659, 150}, {784, 150}, {1047, 450}, {0, 150}, {784, 150}, {1047, 600}, {0, 600},
-};
-
-static const Note tone_warble[] = {
-    {1400, 70},
-    {1900, 70},
-    {1400, 70},
-    {1900, 70},
-    {1400, 70},
-    {1900, 70},
-    {1400, 70},
-    {1900, 70},
-    {0, 500},
-};
 
 static const Note tone_sos[] = {
     {1200, 100}, {0, 100}, {1200, 100}, {0, 100}, {1200, 100}, {0, 250},
@@ -116,17 +85,11 @@ static const Note tone_sos[] = {
 static const Tone tones[] = {
     TONE("Classic Beep", tone_classic),
     TONE("Digital Watch", tone_watch),
-    TONE("Siren", tone_siren),
-    TONE("Doorbell", tone_doorbell),
     TONE("Chime", tone_chime),
-    TONE("Fanfare", tone_fanfare),
-    TONE("Warble", tone_warble),
     TONE("SOS", tone_sos),
 };
 
 #define TONE_COUNT ((uint32_t)(sizeof(tones) / sizeof(tones[0])))
-
-static const char* const day_names[7] = {"Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"};
 
 /* ---------- state ---------- */
 
@@ -565,7 +528,6 @@ static void alarm_apply(AlarmClock* a, const TickResult* r) {
 
 int32_t alarm_clock_srv(void* p) {
     UNUSED(p);
-    UNUSED(day_names);
 
     AlarmClock* a = malloc(sizeof(AlarmClock));
     memset(a, 0, sizeof(AlarmClock));
@@ -589,3 +551,4 @@ int32_t alarm_clock_srv(void* p) {
 
     return 0;
 }
+

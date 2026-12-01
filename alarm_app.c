@@ -110,16 +110,16 @@ static void draw_hint(Canvas* canvas, App* app) {
     const char* hint;
     switch(app->row) {
     case RowTime:
-        hint = "Up/Dn: Row   L/R: Minute";
+        hint = "Up/Dn: Row  L/R: Min";
         break;
     case RowDays:
-        hint = "Up/Dn: Row   L/R: Day  OK: Toggle";
+        hint = "L/R: Day  OK: Toggle";
         break;
     case RowEnabled:
-        hint = "Up/Dn: Row   OK: Toggle";
+        hint = "OK: Toggle";
         break;
     default:
-        hint = "Up/Dn: Row   OK: Save";
+        hint = "OK: Save";
         break;
     }
     canvas_draw_str_aligned(canvas, 64, 63, AlignCenter, AlignBottom, hint);
