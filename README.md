@@ -3,7 +3,7 @@
 Builds Unleashed firmware with a countdown timer that runs from boot, so it keeps
 counting and rings no matter which app is open.
 
-It adds **Settings > Countdown Timer**, right below **Clock & Alarm**.
+It adds **Countdown Timer** to the main menu, next to Clock and U2F.
 
 ## Repo layout (all in the repo root, except the workflow)
 
@@ -35,7 +35,7 @@ If the run fails, open the failed step and send me the log text.
 
 ## Using it
 
-- Settings > Countdown Timer. Up/Down is 5 min, Left/Right is 1 hour (5 min to 10 h). OK starts.
+- Main menu > Countdown Timer. Up/Down is 5 min, Left/Right is 1 hour (5 min to 10 h). OK starts.
 - You can leave the screen. The timer keeps running and shows e.g. `42m` in the status bar.
 - Reopen it to pause/resume (OK) or stop (hold OK).
 - At 0 a full screen alarm appears over any app, with a random tone, vibration and screen wake.

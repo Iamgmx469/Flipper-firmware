@@ -1,5 +1,5 @@
 /*
- * Settings > Countdown Timer
+ * Main menu > Countdown Timer
  *
  * A front end for the background countdown service. Leaving this screen does
  * NOT stop the timer.
