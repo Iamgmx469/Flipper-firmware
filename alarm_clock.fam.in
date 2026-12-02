@@ -1,22 +1,10 @@
 App(
-    appid="alarm_clock_srv",
-    name="Alarm Clock Service",
-    apptype=FlipperAppType.SERVICE,
-    entry_point="alarm_clock_srv",
-    cdefines=["SRV_ALARM_CLOCK"],
-    requires=["gui", "notification", "storage"],
-    sources=["alarm_clock_service.c"],
-    stack_size=2 * 1024,
-    order=1001,
-)
-
-App(
     appid="alarm_clock_app",
     name="Alarm Clock",
     apptype=FlipperAppType.APP,
     entry_point="alarm_app",
     icon="__ICON__",
-    requires=["alarm_clock_srv", "gui"],
+    requires=["clocks_srv", "gui"],
     sources=["alarm_app.c"],
     stack_size=2 * 1024,
     order=__ORDER__,
