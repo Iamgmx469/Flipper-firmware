@@ -68,10 +68,6 @@ typedef struct {
  * contribution to the firmware's flash footprint small. */
 static const Note tone_classic[] = {{1000, 300}, {0, 300}};
 
-static const Note tone_watch[] = {
-    {2000, 70}, {0, 70}, {2000, 70}, {0, 70}, {2000, 70}, {0, 70}, {2000, 70}, {0, 600},
-};
-
 static const Note tone_chime[] = {{1047, 180}, {1319, 180}, {1568, 180}, {2093, 420}, {0, 600}};
 
 static const Note tone_sos[] = {
@@ -84,7 +80,6 @@ static const Note tone_sos[] = {
 
 static const Tone tones[] = {
     TONE("Classic Beep", tone_classic),
-    TONE("Digital Watch", tone_watch),
     TONE("Chime", tone_chime),
     TONE("SOS", tone_sos),
 };
@@ -109,7 +104,6 @@ struct AlarmClock {
     uint8_t tone;
     uint8_t last_tone;
     uint8_t note_index;
-    uint32_t overtime_ms;
 
     /* service thread only */
     Gui* gui;
@@ -284,17 +278,6 @@ static uint8_t pick_tone(AlarmClock* a) {
     return (uint8_t)idx;
 }
 
-static uint32_t alarm_length_pct(uint32_t overtime_ms) {
-    if(overtime_ms < 30000UL) return 100;
-    if(overtime_ms < 60000UL) return 75;
-    return 55;
-}
-
-static uint32_t scaled_ms(uint16_t ms, uint32_t pct) {
-    uint32_t v = ((uint32_t)ms * pct) / 100U;
-    return v ? v : 1;
-}
-
 /* ---------- speaker (service thread only) ---------- */
 
 static void speaker_off(AlarmClock* a) {
@@ -328,14 +311,13 @@ static void alarm_draw(Canvas* canvas, void* ctx) {
     AlarmClock* a = ctx;
 
     furi_mutex_acquire(a->mutex, FuriWaitForever);
-    uint32_t overtime_ms = a->overtime_ms;
     uint8_t tone = a->tone;
     uint8_t hour = a->hour;
     uint8_t minute = a->minute;
     furi_mutex_release(a->mutex);
 
     char buf[32];
-    bool flash = ((overtime_ms / 500U) % 2) == 0;
+    bool flash = ((furi_get_tick() / 500U) % 2) == 0;
 
     canvas_clear(canvas);
     canvas_set_color(canvas, ColorBlack);
@@ -425,7 +407,6 @@ static uint32_t alarm_tick(AlarmClock* a, TickResult* r) {
             a->last_fired_minute_key = now.minute_key;
             a->state = AlarmClockRinging;
             a->ring_start_tick = now_tick;
-            a->overtime_ms = 0;
             a->tone = pick_tone(a);
             a->note_index = 0xFF;
         } else {
@@ -438,7 +419,6 @@ static uint32_t alarm_tick(AlarmClock* a, TickResult* r) {
         if(ts >= a->snooze_until_ts) {
             a->state = AlarmClockRinging;
             a->ring_start_tick = now_tick;
-            a->overtime_ms = 0;
             a->tone = pick_tone(a);
             a->note_index = 0xFF;
         } else {
@@ -449,16 +429,15 @@ static uint32_t alarm_tick(AlarmClock* a, TickResult* r) {
     if(a->state == AlarmClockRinging) {
         uint32_t overtime = now_tick - a->ring_start_tick;
         const Tone* tone = &tones[a->tone % TONE_COUNT];
-        uint32_t pct = alarm_length_pct(overtime);
 
         uint32_t cycle = 0;
-        for(uint8_t i = 0; i < tone->count; i++) cycle += scaled_ms(tone->notes[i].ms, pct);
+        for(uint8_t i = 0; i < tone->count; i++) cycle += tone->notes[i].ms;
 
         uint32_t pos = overtime % cycle;
         uint32_t acc = 0;
         uint8_t idx = 0;
         for(uint8_t i = 0; i < tone->count; i++) {
-            acc += scaled_ms(tone->notes[i].ms, pct);
+            acc += tone->notes[i].ms;
             if(pos < acc) {
                 idx = i;
                 break;
@@ -469,7 +448,6 @@ static uint32_t alarm_tick(AlarmClock* a, TickResult* r) {
             r->vibe = true;
         }
         a->note_index = idx;
-        a->overtime_ms = overtime;
 
         r->speaker_wanted = true;
         r->freq = tone->notes[idx].freq;
