@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Add the Countdown Timer and Alarm Clock apps to an Unleashed firmware checkout.
 
-Both share one background service (to keep the firmware's flash footprint
-down) and both are added fresh every run, since the workflow clones a clean
-copy of Unleashed each time - nothing from a previous build carries over.
+Both apps share ONE background service (clocks_srv), copied once. The two
+on-screen apps are added in the same run, every run, because the workflow
+clones a fresh copy of Unleashed each time - nothing from a previous build
+carries over.
 
 usage: patch_firmware.py <firmware_dir> <countdown_files_dir>
 """
@@ -15,13 +16,30 @@ from pathlib import Path
 fw = Path(sys.argv[1]).resolve()
 src = Path(sys.argv[2]).resolve()
 apps = fw / "applications"
-dest = apps / "services" / "timers"
 
-FILES = [
-    "timers.h",
-    "timers_service.c",
-    "countdown_settings.c",
-    "alarm_app.c",
+# The one shared background service.
+SERVICE_SPEC = {
+    "folder": "clocks_srv",
+    "files": ["countdown.h", "alarm_clock.h", "clocks_service.c"],
+    "fam_in": "clocks_srv.fam.in",
+}
+
+# The two on-screen apps, each its own main-menu entry.
+APP_SPECS = [
+    {
+        "folder": "countdown",
+        "files": ["countdown.h", "countdown_settings.c"],
+        "fam_in": "countdown.fam.in",
+        "icon_pattern": None, # just reuse Clock/U2F's icon
+        "order_offset": 1,
+    },
+    {
+        "folder": "alarm_clock",
+        "files": ["alarm_clock.h", "alarm_app.c"],
+        "fam_in": "alarm_clock.fam.in",
+        "icon_pattern": re.compile(r"alarm|bell|notif", re.I),
+        "order_offset": 2,
+    },
 ]
 
 
@@ -39,6 +57,7 @@ def all_fams():
 
 
 def app_block(appid, fams):
+    """Return (fam path, text of the App(...) block) for an exact appid, or (None, None)."""
     for fam in fams:
         text = fam.read_text()
         m = re.search(r'appid\s*=\s*["\']' + re.escape(appid) + r'["\']', text)
@@ -51,6 +70,7 @@ def app_block(appid, fams):
 
 
 def all_provides(fams):
+    """Every provides=[...] list: (fam path, appid of its App block, items, regex match)."""
     out = []
     for fam in fams:
         text = fam.read_text()
@@ -63,6 +83,7 @@ def all_provides(fams):
 
 
 def all_icons(fams):
+    """Every icon="..." value declared anywhere, each paired with its App's appid."""
     out = []
     for fam in fams:
         text = fam.read_text()
@@ -82,7 +103,7 @@ def dump_diagnostics(fams):
     print("--- end ---\n")
 
 
-def insert_into(hit, appid_to_add, label):
+def insert_into(fw, hit, appid_to_add, label):
     fam, aid, _items, m = hit
     text = fam.read_text()
     new = text[: m.start(1)] + f'\n        "{appid_to_add}",' + text[m.start(1) :]
@@ -114,6 +135,16 @@ def find_main_menu_list(fams):
     fail("expected exactly one main menu list (containing clock or u2f)")
 
 
+def copy_spec(spec):
+    dest = apps / "services" / spec["folder"]
+    dest.mkdir(parents=True, exist_ok=True)
+    for name in spec["files"]:
+        if not (src / name).is_file():
+            fail(f"missing {name} in {src}")
+        shutil.copy(src / name, dest / name)
+    return dest
+
+
 # 1) work out the shared menu slot (order) and a default icon from Clock/U2F
 fams = all_fams()
 order = None
@@ -143,44 +174,43 @@ if order is None:
 print(f"base order={order}, default icon={default_icon}")
 
 icons = all_icons(fams)
-alarm_icon = default_icon
-nicer = [ic for _aid, ic in icons if re.search(r"alarm|bell|notif", ic, re.I)]
-if nicer:
-    alarm_icon = nicer[0]
-    print(f'using a nicer icon for the alarm clock: "{alarm_icon}"')
-else:
-    print(f'no nicer icon found for the alarm clock, using "{alarm_icon}"')
 
-# 2) copy the shared files and write one application.fam with three App() blocks
-dest.mkdir(parents=True, exist_ok=True)
-for name in FILES:
-    if not (src / name).is_file():
-        fail(f"missing {name} in {src}")
-    shutil.copy(src / name, dest / name)
+# 2) copy the shared service once
+service_dest = copy_spec(SERVICE_SPEC)
+service_tpl = (src / SERVICE_SPEC["fam_in"]).read_text()
+(service_dest / "application.fam").write_text(service_tpl)
+service_id = re.search(r'appid\s*=\s*["\']([^"\']+)["\']', service_tpl).group(1)
+print(f'wrote {service_dest.relative_to(fw)}/application.fam (service "{service_id}")')
 
-order1 = order + 1 # Countdown Timer
-order2 = order + 2 # Alarm Clock
-tpl = (src / "timers.fam.in").read_text()
-tpl = (
-    tpl.replace("__ORDER1__", str(order1))
-    .replace("__ORDER2__", str(order2))
-    .replace("__ICON2__", alarm_icon)
-    .replace("__ICON__", default_icon)
-)
-(dest / "application.fam").write_text(tpl)
-print(f"wrote {dest.relative_to(fw)}/application.fam")
-print(f"  Countdown Timer: order={order1}, icon={default_icon}")
-print(f"  Alarm Clock:     order={order2}, icon={alarm_icon}")
+# 3) copy each on-screen app and write its .fam from its template
+app_ids = []
+for spec in APP_SPECS:
+    dest = copy_spec(spec)
 
-# 3) register the one service and the two main-menu apps, re-scanning fresh
+    icon = default_icon
+    if spec["icon_pattern"] is not None:
+        nicer = [ic for _aid, ic in icons if spec["icon_pattern"].search(ic)]
+        if nicer:
+            icon = nicer[0]
+            print(f'using a nicer icon for {spec["folder"]}: "{icon}"')
+        else:
+            print(f'no icon matched for {spec["folder"]}, falling back to "{icon}"')
+
+    app_order = order + spec["order_offset"]
+    tpl = (src / spec["fam_in"]).read_text()
+    tpl = tpl.replace("__ORDER__", str(app_order)).replace("__ICON__", icon)
+    (dest / "application.fam").write_text(tpl)
+    app_id = re.search(r'appid\s*=\s*["\']([^"\']+)["\']', tpl).group(1)
+    app_ids.append(app_id)
+    print(f'wrote {dest.relative_to(fw)}/application.fam (order={app_order}, icon={icon})')
+
+# 4) register the service once, and each app, re-scanning the tree fresh
 #    before each lookup since earlier edits change file contents.
 fams = all_fams()
-insert_into(find_services_list(fams), "timers_srv", "services")
+insert_into(fw, find_services_list(fams), service_id, "services")
 
-fams = all_fams()
-insert_into(find_main_menu_list(fams), "countdown_app", "main menu")
-
-fams = all_fams()
-insert_into(find_main_menu_list(fams), "alarm_clock_app", "main menu")
+for app_id in app_ids:
+    fams = all_fams()
+    insert_into(fw, find_main_menu_list(fams), app_id, "main menu")
 
 print("\npatch OK")
