@@ -18,7 +18,7 @@
  * worth risking.
  */
 
-#include "alarm_clock.h"
+#include "timers.h"
 
 #include <furi.h>
 #include <gui/gui.h>
@@ -44,7 +44,7 @@ typedef struct {
     FuriMessageQueue* queue;
     ViewPort* view_port;
     Gui* gui;
-    AlarmClock* alarm;
+    Timers* alarm;
 
     uint8_t hour;
     uint8_t minute;
@@ -218,14 +218,14 @@ int32_t alarm_app(void* p) {
 
     app->mutex = furi_mutex_alloc(FuriMutexTypeNormal);
     app->queue = furi_message_queue_alloc(8, sizeof(InputEvent));
-    app->alarm = furi_record_open(RECORD_ALARM_CLOCK);
+    app->alarm = furi_record_open(RECORD_TIMERS);
 
     AlarmClockStatus status;
     alarm_clock_get_status(app->alarm, &status);
 
     if(status.state == AlarmClockRinging || status.state == AlarmClockSnoozed) {
         /* Let the background alarm's own fullscreen view handle it. */
-        furi_record_close(RECORD_ALARM_CLOCK);
+        furi_record_close(RECORD_TIMERS);
         furi_mutex_free(app->mutex);
         furi_message_queue_free(app->queue);
         free(app);
@@ -268,7 +268,7 @@ int32_t alarm_app(void* p) {
 
     gui_remove_view_port(app->gui, app->view_port);
     furi_record_close(RECORD_GUI);
-    furi_record_close(RECORD_ALARM_CLOCK);
+    furi_record_close(RECORD_TIMERS);
     view_port_free(app->view_port);
     furi_message_queue_free(app->queue);
     furi_mutex_free(app->mutex);
